@@ -136,10 +136,10 @@ body.cam .toast{bottom:calc(200px + var(--sb))}
 .camTop .ttl{flex:1;text-align:center;font-weight:700;font-size:15px}
 .camTop .ib{color:#fff}
 .camTop .ib.on{color:#ffd54a}
-.camV{position:absolute;left:0;right:0;top:calc(56px + var(--st));bottom:calc(180px + var(--sb));overflow:hidden;background:#111}
-.camV video{width:100%;height:100%;object-fit:cover;display:block}
-.camGuide{position:absolute;inset:16px 20px;border:2px solid rgba(255,255,255,.65);border-radius:14px;pointer-events:none}
-.camTip{position:absolute;top:26px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;font-size:12px;white-space:nowrap;pointer-events:none}
+.camV{position:absolute;left:0;right:0;top:calc(56px + var(--st));bottom:calc(180px + var(--sb));overflow:hidden;background:#000}
+.camWin{position:absolute;inset:16px 20px;overflow:hidden;border-radius:14px;border:2px solid rgba(255,255,255,.75);background:#111}
+.camWin video{width:100%;height:100%;object-fit:cover;display:block}
+.camTip{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;font-size:12px;white-space:nowrap;pointer-events:none}
 .camFx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .camFx.go{animation:fx .22s ease-out}
 @keyframes fx{0%{opacity:.75}100%{opacity:0}}
@@ -346,9 +346,11 @@ body.cam .toast{bottom:calc(200px + var(--sb))}
     <button class="ib" id="camFlash" aria-label="플래시" hidden><svg class="ic"><use href="#i-bolt"/></svg></button>
   </div>
   <div class="camV">
-    <video id="camVid" playsinline muted autoplay></video>
-    <div class="camGuide"></div><div class="camTip" id="camTip">문서가 안에 들어오게 맞춰 찍으세요</div>
-    <div class="camFx" id="camFx"></div>
+    <div class="camWin" id="camWin">
+      <video id="camVid" playsinline muted autoplay></video>
+      <div class="camTip" id="camTip">이 틀 안만 촬영돼요</div>
+      <div class="camFx" id="camFx"></div>
+    </div>
     <div class="camMsg" id="camMsg" hidden><span id="camMsgT"></span><br><button class="btn pri" id="camNative"><svg class="ic sm"><use href="#i-cam"/></svg>카메라 앱으로 촬영</button></div>
   </div>
   <div class="camBot">
@@ -1114,7 +1116,7 @@ async function scAddFiles(files){
     const c=await loadCanvas(files[i],2000);
     if(!c){bad++;continue}
     const an=analyze(c);if(!an.corners)miss++;
-    SC.items.push({src:c,corners:an.corners,box:an.box,file:files[i],rot:0});
+    const ni={src:c,corners:an.corners,box:an.box,file:files[i],rot:0};SC.items.push(ni);pendAdd(ni);
   }
   if(bad)toast('불러올 수 없는 사진이 '+bad+'장 있어요');
   else if(miss&&SC.crop)toast('종이 모서리를 못 찾은 '+miss+'장은 테두리만 정리했어요. 필요하면 ‘모서리’ 버튼으로 직접 맞춰보세요.');
@@ -1160,7 +1162,7 @@ function crRender(){
 })();
 $('scCropBtn').onclick=crOpen;
 $('crOk').onclick=()=>{
-  const it=SC.items[SC.cur];it.corners=orderQuad(CR.pts);it.flat=null;
+  const it=SC.items[SC.cur];it.corners=orderQuad(CR.pts);it.flat=null;pendMeta(it);
   if(!SC.crop){SC.crop=true;$('cCrop').classList.add('on')}
   crClose();
 };
@@ -1192,10 +1194,10 @@ function rot90(s){
 }
 $('scRot').onclick=()=>{
   const it=SC.items[SC.cur];if(!it)return;
-  it.src=rot90(it.src);it.rot=((it.rot||0)+1)%4;Object.assign(it,analyze(it.src));it.flat=null;scStrip();scRender();
+  it.src=rot90(it.src);it.rot=((it.rot||0)+1)%4;Object.assign(it,analyze(it.src));it.flat=null;pendMeta(it);scStrip();scRender();
 };
 $('scDel').onclick=()=>{
-  if(!SC.items.length)return;SC.items.splice(SC.cur,1);SC.cur=Math.max(0,Math.min(SC.cur,SC.items.length-1));
+  if(!SC.items.length)return;pendDel(SC.items[SC.cur]);SC.items.splice(SC.cur,1);SC.cur=Math.max(0,Math.min(SC.cur,SC.items.length-1));
   if(!SC.items.length){SC.view='cam';scView();return}
   scStrip();scRender();
 };
@@ -1229,7 +1231,7 @@ $('scSave').onclick=async()=>{
   const outs=await scBlobs();
   for(const c of outs)await addToGallery(c,'scan');
   toast(outs.length+'장을 스캔보관함에 저장했어요');
-  SC.items=[];SC.cur=0;scStrip();SC.view='cam';scView();
+  SC.items=[];SC.cur=0;pendClear();scStrip();SC.view='cam';scView();
 };
 $('scPdf').onclick=async()=>{
   if(!SC.items.length)return;
@@ -1293,8 +1295,19 @@ async function camAdd(blob){
   const c=await loadCanvas(blob,2000);
   if(!c){toast('사진을 읽지 못했어요');return false}
   const an=analyze(c);
-  SC.items.push({src:c,corners:an.corners,box:an.box,file:blob,rot:0});
+  const ni={src:c,corners:an.corners,box:an.box,file:blob,rot:0};SC.items.push(ni);pendAdd(ni);
   SC.cur=SC.items.length-1;return true;
+}
+/* 보이는 틀(camWin) 안쪽만 잘라서 저장한다 */
+function winCrop(W,H){
+  const r=$('camWin').getBoundingClientRect(),ww=Math.max(1,r.width-4),wh=Math.max(1,r.height-4);
+  const k=Math.max(ww/W,wh/H),cw=Math.min(W,ww/k),ch=Math.min(H,wh/k);
+  return{sx:(W-cw)/2,sy:(H-ch)/2,cw:Math.round(cw),ch:Math.round(ch)};
+}
+async function cropSource(src,W,H){
+  const q=winCrop(W,H),c=document.createElement('canvas');c.width=q.cw;c.height=q.ch;
+  c.getContext('2d').drawImage(src,q.sx,q.sy,q.cw,q.ch,0,0,q.cw,q.ch);
+  return tb(c,'image/jpeg',.95);
 }
 async function camShoot(){
   if(!camOK){pickScan(true);return}
@@ -1303,12 +1316,18 @@ async function camShoot(){
   try{
     const fx=$('camFx');fx.classList.remove('go');void fx.offsetWidth;fx.classList.add('go');
     try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}
+    const v=$('camVid'),vw=v.videoWidth,vh=v.videoHeight;
     let blob=null;
-    try{if(imgCap)blob=await imgCap.takePhoto()}catch(e){blob=null}
-    if(!blob){
-      const v=$('camVid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
-      c.getContext('2d').drawImage(v,0,0);blob=await tb(c,'image/jpeg',.95);
-    }
+    /* 고해상도 사진을 우선 쓰되, 화면 비율이 미리보기와 다르면 미리보기 프레임을 쓴다 */
+    try{
+      if(imgCap){
+        const ph=await imgCap.takePhoto();
+        let bmp=null;try{bmp=await createImageBitmap(ph,{imageOrientation:'from-image'})}catch(e){}
+        if(bmp&&Math.abs((bmp.width/bmp.height)/(vw/vh)-1)<0.03)blob=await cropSource(bmp,bmp.width,bmp.height);
+        if(bmp&&bmp.close)bmp.close();
+      }
+    }catch(e){blob=null}
+    if(!blob)blob=await cropSource(v,vw,vh);
     if(!blob){toast('촬영하지 못했어요');return}
     if(await camAdd(blob)){
       if(SC.cam==='one'){SC.view='edit';scView();scStrip();scRender()}
@@ -1332,16 +1351,40 @@ $('camFlash').onclick=async()=>{
 /* ================= 스캔보관함 (IndexedDB) ================= */
 let GAL=[],gdb=null,seq=0;
 function idbOpen(){return new Promise(res=>{try{
-  const r=indexedDB.open('photo-studio',1);
-  r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});
+  const r=indexedDB.open('photo-studio',2);
+  r.onupgradeneeded=()=>{const d=r.result;['items','pending'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);
 }catch(e){res(null)}})}
-function idbTx(mode,fn){return new Promise(res=>{
+function idbTx(mode,fn,store){return new Promise(res=>{
   if(!gdb)return res(null);
-  try{const t=gdb.transaction('items',mode),q=fn(t.objectStore('items'));
+  try{const st=store||'items',t=gdb.transaction(st,mode),q=fn(t.objectStore(st));
     t.oncomplete=()=>res(q&&q.result!==undefined?q.result:true);t.onerror=t.onabort=()=>res(null);
   }catch(e){res(null)}
 })}
+/* 아직 저장하지 않은 스캔(찍어둔 사진)을 기기에 보관해서, 앱을 나갔다 와도 복구한다 */
+const pendPut=rec=>idbTx('readwrite',s=>s.put(rec),'pending');
+function pendMeta(it){return pendPut({id:'m-'+it.id,t:it.t,rot:it.rot||0,corners:it.corners||null,box:it.box||null})}
+function pendAdd(it){it.id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);it.t=Date.now();pendPut({id:'f-'+it.id,blob:it.file});return pendMeta(it)}
+function pendDel(it){if(it&&it.id)idbTx('readwrite',s=>{s.delete('f-'+it.id);return s.delete('m-'+it.id)},'pending')}
+function pendClear(){idbTx('readwrite',s=>s.clear(),'pending')}
+async function pendRestore(){
+  const a=await idbTx('readonly',s=>s.getAll(),'pending');
+  if(!Array.isArray(a)||!a.length)return 0;
+  const files={},metas=[];
+  a.forEach(r=>{if(r.id[0]==='f')files[r.id.slice(2)]=r.blob;else metas.push(r)});
+  metas.sort((x,y)=>x.t-y.t);
+  const out=[];
+  for(const m of metas){
+    const id=m.id.slice(2),blob=files[id];if(!blob)continue;
+    let c=await loadCanvas(blob,2000);if(!c)continue;
+    for(let r=0;r<(m.rot||0);r++)c=rot90(c);
+    const it={src:c,file:blob,rot:m.rot||0,id,t:m.t};
+    if(m.corners||m.box){it.corners=m.corners;it.box=m.box}else Object.assign(it,analyze(c));
+    out.push(it);
+  }
+  if(out.length&&!SC.items.length){SC.items=out;SC.cur=0;scStrip();scView()}
+  return out.length;
+}
 async function addToGallery(canvas,kind){
   const blob=await tb(canvas,'image/jpeg',.95),tc=scaled(canvas,360),th=await tb(tc,'image/jpeg',.8);
   const t=Date.now()+(seq++);
@@ -1663,6 +1706,9 @@ new ResizeObserver(()=>{if(!$('tab-collage').hidden)fit();else if(!$('tab-scan')
   gdb=await idbOpen();
   if(gdb){const a=await idbTx('readonly',s=>s.getAll());if(Array.isArray(a))GAL=a.sort((x,y)=>y.t-x.t)}
   updCount();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  const n=await pendRestore();
+  if(n)toast('저장하지 않은 스캔 '+n+'장을 복구했어요. 스캔 탭에서 ‘완료’를 누르세요.');
 })();
 })();
 </script>

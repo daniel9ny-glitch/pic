@@ -1,4 +1,4 @@
-const CACHE = 'pic-v4';
+const CACHE = 'pic-v6';
 const ASSETS = ['./pic.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
