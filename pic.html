@@ -53,6 +53,12 @@ h1{font-size:22px;font-weight:800;margin:6px 0 14px;letter-spacing:-.03em}
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:10px}
 .seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--mute);font:inherit;font-size:14px;font-weight:600;padding:8px 0;border-radius:9px;cursor:pointer;transition:background .15s,color .15s}
 .seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.acts{display:grid;grid-template-columns:1fr 1.5fr 1.2fr .9fr;gap:6px;margin-top:10px}
+.acts .btn{padding:10px 4px;white-space:nowrap;gap:4px;font-size:13px}
+.acts .btn .ic{width:16px;height:16px}
+.phd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.phd h2{margin:0}.phd h2 span{font-weight:500}
+.phd .btn{background:var(--bg);color:var(--mute);padding:6px 12px}
 .tgl{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:14px}
 .tgl .chip{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:9px 4px;font-size:13px;white-space:nowrap}
 .tgl .chip .ic{width:14px;height:14px;stroke-width:2.6;display:none}
@@ -263,11 +269,11 @@ img,canvas,video{-webkit-user-drag:none}
         <button id="mBw"><i class="sb"></i>흑백</button>
       </div>
       <div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
-      <div class="row" id="scActs" style="justify-content:center;margin-top:12px">
-        <button class="btn sm" id="scOrig">누르면 원본</button>
-        <button class="btn sm" id="scCropBtn"><svg class="ic sm"><use href="#i-crop"/></svg>모서리</button>
-        <button class="btn sm" id="scRot"><svg class="ic sm"><use href="#i-rot"/></svg>회전</button>
-        <button class="btn sm dng" id="scDel">빼기</button>
+      <div class="acts" id="scActs">
+        <button class="btn sm" id="scOrig">원본보기</button>
+        <button class="btn sm" id="scCropBtn"><svg class="ic sm"><use href="#i-crop"/></svg>테두리 재설정</button>
+        <button class="btn sm" id="scRot"><svg class="ic sm"><use href="#i-rot"/></svg>사진 회전</button>
+        <button class="btn sm dng" id="scDel">제거</button>
       </div>
       <div id="crWrap" hidden>
         <div class="stage"><canvas id="crCv"></canvas></div>
@@ -278,12 +284,9 @@ img,canvas,video{-webkit-user-drag:none}
         </div>
         <div class="hint">네 모서리의 점을 끌어서 문서 끝에 맞춰주세요.</div>
       </div>
-      <div class="panel" style="padding-bottom:8px">
-        <h2>사진 목록</h2>
-        <div class="strip" id="strip"></div>
-      </div>
+      <div class="strip" id="strip" style="margin-top:12px"></div>
       <div class="panel">
-        <h2>스캔 보정 (모든 장에 적용)</h2>
+        <div class="phd"><h2>스캔 보정 <span>(모든 장에 적용)</span></h2><button class="btn sm" id="scReset">초기화</button></div>
         <div class="tgl" style="margin-bottom:8px">
           <button class="chip on" id="cCrop"><svg class="ic sm"><use href="#i-check"/></svg>모서리 맞춤</button>
           <button class="chip on" id="cSkew"><svg class="ic sm"><use href="#i-check"/></svg>기울기 보정</button>
@@ -293,7 +296,6 @@ img,canvas,video{-webkit-user-drag:none}
         <div class="sl"><label>흰색 밝기</label><input type="range" id="scW" min="0" max="100" value="35"></div>
         <div class="sl"><label>검정 진하기</label><input type="range" id="scB" min="0" max="100" value="45"></div>
         <div class="sl"><label>선명도</label><input type="range" id="scS" min="0" max="100" value="60"></div>
-        <div class="hint" style="text-align:left;margin:6px 0 0">조명 얼룩과 그림자는 자동으로 펴져요.</div>
       </div>
       <div class="row" style="margin-top:14px;flex-wrap:nowrap">
         <button class="btn pri" id="scSave" style="flex:1;padding:14px">스캔보관함에 저장</button>
@@ -1787,7 +1789,7 @@ $('cCrop').onclick=()=>{SC.crop=!SC.crop;$('cCrop').classList.toggle('on',SC.cro
 $('cSkew').onclick=()=>{SC.skew=!SC.skew;$('cSkew').classList.toggle('on',SC.skew);scLater()};
 $('cCurve').onclick=()=>{
   SC.curve=!SC.curve;$('cCurve').classList.toggle('on',SC.curve);
-  if(SC.curve)toast('책·휜 종이를 펴줘요. 펼친 책은 ‘모서리’로 스캔할 한쪽 면만 맞춰주세요.');
+  if(SC.curve)toast('책·휜 종이를 펴줘요. 펼친 책은 ‘테두리 재설정’으로 스캔할 한쪽 면만 맞춰주세요.');
   scLater();
 };
 $('cA4').onclick=()=>{SC.a4=!SC.a4;$('cA4').classList.toggle('on',SC.a4);scLater()};
@@ -1815,6 +1817,15 @@ function scSave(){try{localStorage.setItem('pic-scan-opts',JSON.stringify({crop:
   $('mBw').classList.toggle('on',SC.mode==='bw');$('mCol').classList.toggle('on',SC.mode==='col');
   $('scW').value=SC.w;$('scB').value=SC.b;$('scS').value=SC.sharp;
 })();
+function scUI(){
+  $('cCrop').classList.toggle('on',SC.crop);$('cSkew').classList.toggle('on',SC.skew);$('cA4').classList.toggle('on',SC.a4);$('cCurve').classList.toggle('on',SC.curve);
+  $('mBw').classList.toggle('on',SC.mode==='bw');$('mCol').classList.toggle('on',SC.mode==='col');
+  $('scW').value=SC.w;$('scB').value=SC.b;$('scS').value=SC.sharp;
+}
+$('scReset').onclick=()=>{
+  Object.assign(SC,{crop:false,skew:false,a4:true,curve:true,mode:'col',w:35,b:45,sharp:60});
+  scUI();scLater();toast('보정 설정을 기본값으로 되돌렸어요');
+};
 const og=$('scOrig');
 const oShow=v=>{SC.orig=v;scRender()};
 og.addEventListener('pointerdown',e=>{e.preventDefault();oShow(true)});
