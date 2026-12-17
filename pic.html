@@ -182,6 +182,10 @@ body.cam .toast{bottom:calc(190px + var(--sb))}
 .dlgbox p{margin:0 0 16px;color:var(--mute);font-size:14px}
 .dlgbox .row{justify-content:flex-end}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--sb) + 14px);transform:translateX(-50%);background:#202024;color:#fff;padding:11px 18px;border-radius:14px;font-size:14px;z-index:40;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+/* 길게 눌러도 글자 선택/복사 메뉴가 뜨지 않게 (저장용 이미지 영역·입력칸 제외) */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,#ov,#ov *{-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
+img,canvas,video{-webkit-user-drag:none}
 </style>
 </head>
 <body>
@@ -2058,6 +2062,7 @@ function goBack(){
 let exitT=0;
 const navPush=()=>{try{history.pushState({pic:'top'},'')}catch(e){}};
 try{history.replaceState({pic:'root'},'');navPush()}catch(e){}
+document.addEventListener('contextmenu',e=>{const t=e.target;if(t.closest&&t.closest('#ov,input,textarea'))return;e.preventDefault()});
 window.addEventListener('popstate',()=>{
   if(goBack()){navPush();return}
   const n=Date.now();
