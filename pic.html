@@ -1029,7 +1029,7 @@ function detectPaperBlob(src){
     const quad=toQuad(hl,cen);if(quad.length!==4)return null;
     let ar=0;for(let i=0;i<4;i++){const a=quad[i],b=quad[(i+1)%4];ar+=a.x*b.y-b.x*a.y}ar=Math.abs(ar)/2;
     if(ar<w*h*0.15||ar>w*h*0.985)return null;
-    const kx=src.width/w,ky=src.height/h,grow=0.994;
+    const kx=src.width/w,ky=src.height/h,grow=0.966;
     const pp=quad.map(p=>({
       x:Math.max(0,Math.min(src.width-1,(cen.x+(p.x-cen.x)*grow)*kx)),
       y:Math.max(0,Math.min(src.height-1,(cen.y+(p.y-cen.y)*grow)*ky))
@@ -1046,7 +1046,7 @@ function detectPaper(src,extras){
     const r=detectPaperEdge(src,ex);
     if(r&&r.best){
       const q=r.best.q,kx=src.width/r.w,ky=src.height/r.h;
-      const cx=q.reduce((a,p)=>a+p.x,0)/4,cy=q.reduce((a,p)=>a+p.y,0)/4,grow=0.994;
+      const cx=q.reduce((a,p)=>a+p.x,0)/4,cy=q.reduce((a,p)=>a+p.y,0)/4,grow=0.966;
       const pp=q.map(p=>({x:Math.max(0,Math.min(src.width-1,(cx+(p.x-cx)*grow)*kx)),y:Math.max(0,Math.min(src.height-1,(cy+(p.y-cy)*grow)*ky))}));
       const o=orderQuad(pp);o.af=Math.min(1,r.best.ar/(r.w*r.h));o.edge=r.best.src;return o;
     }
