@@ -53,7 +53,7 @@ h1{font-size:22px;font-weight:800;margin:6px 0 14px;letter-spacing:-.03em}
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:10px}
 .seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--mute);font:inherit;font-size:14px;font-weight:600;padding:8px 0;border-radius:9px;cursor:pointer;transition:background .15s,color .15s}
 .seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.tgl{display:flex;gap:6px;margin-bottom:14px}
+.tgl{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:14px}
 .tgl .chip{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:9px 4px;font-size:13px;white-space:nowrap}
 .tgl .chip .ic{width:14px;height:14px;stroke-width:2.6;display:none}
 .tgl .chip.on .ic{display:block}
@@ -283,6 +283,7 @@ body.cam .toast{bottom:calc(200px + var(--sb))}
           <button class="chip on" id="cCrop"><svg class="ic sm"><use href="#i-check"/></svg>모서리 맞춤</button>
           <button class="chip on" id="cSkew"><svg class="ic sm"><use href="#i-check"/></svg>기울기 보정</button>
           <button class="chip on" id="cA4"><svg class="ic sm"><use href="#i-check"/></svg>A4 크기</button>
+          <button class="chip" id="cCurve"><svg class="ic sm"><use href="#i-check"/></svg>곡선 보정</button>
         </div>
         <div class="sl"><label>흰색 밝기</label><input type="range" id="scW" min="0" max="100" value="35"></div>
         <div class="sl"><label>검정 진하기</label><input type="range" id="scB" min="0" max="100" value="45"></div>
@@ -677,7 +678,7 @@ $('saveBtn').onclick=async()=>{
   await sendFiles([{name:'collage.png',blob}]);
 };
 /* ================= 스캔 ================= */
-const SC={view:'cam',cam:'one',items:[],cur:0,mode:'col',w:35,b:45,sharp:60,orig:false,crop:true,edit:false,a4:true,skew:true};
+const SC={view:'cam',cam:'one',items:[],cur:0,mode:'col',w:35,b:45,sharp:60,orig:false,crop:true,edit:false,a4:true,skew:true,curve:false};
 const bgCache=new WeakMap();
 function maxF(a,w,h,r){
   const t=new Uint8Array(w*h),o=new Uint8Array(w*h);
@@ -1044,12 +1045,365 @@ function warpQuad(src,q,maxSide){
   ox.putImageData(oi,0,0);return out;
 }
 /* 보정에 쓸 원본: 모서리 맞춤이 켜져 있고 모서리를 찾았으면 펴진 이미지 */
+/* ---------- 곡선 보정: 글줄을 찾아 휜 면을 평평하게 펴기 ---------- */
+const CV_P=5,CV_Q=2,CV_TERMS=[];
+for(let p=1;p<=CV_P;p++)for(let q=0;q<=CV_Q;q++)CV_TERMS.push([p,q]);
+function lab8(mask,w,h){
+  const lab=new Int32Array(w*h),stack=new Int32Array(w*h),bx0=[0],by0=[0],bx1=[0],by1=[0],area=[0];
+  let n=0;
+  for(let s=0;s<w*h;s++){
+    if(!mask[s]||lab[s])continue;
+    n++;let sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1,a=0;
+    stack[sp++]=s;lab[s]=n;
+    while(sp){
+      const p=stack[--sp],px=p%w,py=(p-px)/w;a++;
+      if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+      for(let dy=-1;dy<=1;dy++){const yy=py+dy;if(yy<0||yy>=h)continue;
+        for(let dx=-1;dx<=1;dx++){const xx=px+dx;if(xx<0||xx>=w)continue;
+          const q=yy*w+xx;if(mask[q]&&!lab[q]){lab[q]=n;stack[sp++]=q}}}
+    }
+    bx0.push(x0);by0.push(y0);bx1.push(x1);by1.push(y1);area.push(a);
+  }
+  return{lab,n,bx0,by0,bx1,by1,area};
+}
+function solveSym(A,b,n){
+  const M=A.map((r,i)=>[...r,b[i]]);
+  for(let i=0;i<n;i++){
+    let m=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[m][i]))m=r;
+    [M[i],M[m]]=[M[m],M[i]];
+    const d=M[i][i]||1e-12;
+    for(let r=0;r<n;r++){if(r===i)continue;const f=M[r][i]/d;if(!f)continue;for(let c=i;c<=n;c++)M[r][c]-=f*M[i][c]}
+  }
+  return M.map((r,i)=>r[n]/(r[i]||1e-12));
+}
+/* 글자 가로/세로 비율이 위치별로 얼마나 줄었는지 재서 가로 늘림 배율(>=1)을 구한다 */
+function hScale(L,w,X0,X1){
+  const NB=16,bins=Array.from({length:NB},()=>[]);
+  for(let k=1;k<=L.n;k++){
+    const bw=L.bx1[k]-L.bx0[k]+1,bh=L.by1[k]-L.by0[k]+1;
+    if(L.area[k]<20||bh<6||bh>60||bw<4)continue;
+    const u=((L.bx0[k]+L.bx1[k])/2/w-X0)/(X1-X0);if(u<0||u>=1)continue;
+    bins[(u*NB)|0].push(bw/bh);
+  }
+  const r=bins.map(a=>{if(a.length<10)return 0;a.sort((p,q)=>p-q);return a[a.length>>1]});
+  const good=r.filter(v=>v>0).sort((p,q)=>p-q);
+  if(good.length<4)return null;
+  const ref=good[Math.floor(good.length*.75)];
+  let sc=r.map(v=>v>0?Math.min(1.8,Math.max(1,ref/v)):0);
+  for(let i=0;i<NB;i++)if(!sc[i]){let l=i-1,rr=i+1;while(l>=0&&!sc[l])l--;while(rr<NB&&!sc[rr])rr++;sc[i]=l>=0&&rr<NB?(sc[l]+sc[rr])/2:(l>=0?sc[l]:(rr<NB?sc[rr]:1))}
+  for(let n=0;n<2;n++)sc=sc.map((v,i)=>(sc[Math.max(0,i-1)]+v*2+sc[Math.min(NB-1,i+1)])/4);
+  return sc;
+}
+/* 세로 조각(창)마다 글줄의 가로 투영 봉우리를 찾고, 옆 창의 봉우리와 기울기를 따라 이어 글줄 곡선을 만든다
+   (흐리거나 기울어 글줄이 서로 붙는 곳에서도 안 끊긴다) */
+function trackLines(ink,w,h,hm){
+  const WW=Math.max(8,Math.round(2.2*hm)),ST=Math.max(3,Math.round(.8*hm)),sg=Math.max(1,Math.round(.38*hm)),thr=.13*WW;
+  const K=[];let ks=0;for(let d=-3*sg;d<=3*sg;d++){const v=Math.exp(-d*d/(2*sg*sg));K.push(v);ks+=v}
+  const done=[],act=[];
+  for(let x0=0;x0+WW<=w;x0+=ST){
+    const xc=x0+WW/2,P=new Float32Array(h);
+    for(let y=0;y<h;y++){let c=0;const r=y*w+x0;for(let x=0;x<WW;x++)c+=ink[r+x];P[y]=c}
+    const S=new Float32Array(h);
+    for(let y=0;y<h;y++){let q=0;for(let d=-3*sg;d<=3*sg;d++){const yy=y+d;if(yy>=0&&yy<h)q+=P[yy]*K[d+3*sg]}S[y]=q/ks}
+    const pk=[];
+    for(let y=1;y<h-1;y++)if(S[y]>=thr&&S[y]>S[y-1]&&S[y]>=S[y+1]){
+      const a=S[y-1],b=S[y],c=S[y+1];pk.push({y:y+(a-c)/(2*(a-2*b+c)+1e-9),v:b,used:false});
+    }
+    const cand=[];
+    for(let ti=0;ti<act.length;ti++){const T=act[ti],pr=T.y+T.sl*(xc-T.x);
+      for(let pi=0;pi<pk.length;pi++){const d=Math.abs(pk[pi].y-pr);if(d<1.0*hm)cand.push([d,ti,pi])}}
+    cand.sort((p,q)=>p[0]-q[0]);const tu=new Uint8Array(act.length);
+    for(const[d,ti,pi]of cand){if(tu[ti]||pk[pi].used)continue;tu[ti]=1;pk[pi].used=true;
+      const T=act[ti],y=pk[pi].y,sl=(y-T.y)/(xc-T.x);T.sl=Math.max(-.6,Math.min(.6,T.sl*.6+sl*.4));T.pts.push([xc,y]);T.x=xc;T.y=y;T.miss=0}
+    for(let ti=act.length-1;ti>=0;ti--)if(!tu[ti]){act[ti].miss++;if(act[ti].miss>3){if(act[ti].pts.length>=8)done.push(act[ti].pts);act.splice(ti,1)}}
+    for(const q of pk)if(!q.used)act.push({x:xc,y:q.y,sl:0,miss:0,pts:[[xc,q.y]]});
+  }
+  for(const T of act)if(T.pts.length>=8)done.push(T.pts);
+  return done;
+}
+function curveFit(src){
+  const c=scaled(src,1000),w=c.width,h=c.height;
+  const d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+  const g=new Float32Array(w*h),hist=new Uint32Array(256);
+  for(let i=0,j=0;j<w*h;i+=4,j++){const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];g[j]=v;hist[v|0]++}
+  let acc=0,p95=255;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=.95*w*h){p95=v;break}}
+  /* 지역 평균(적분영상)보다 확 어두운 곳 = 글자 */
+  const I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+  const R=Math.max(7,Math.round(Math.max(w,h)/65)),ink=new Uint8Array(w*h),minBg=.4*p95;
+  for(let y=0;y<h;y++){
+    const ya=Math.max(0,y-R),yb=Math.min(h,y+R+1);
+    for(let x=0;x<w;x++){
+      const xa=Math.max(0,x-R),xb=Math.min(w,x+R+1);
+      const m=(I[yb*(w+1)+xb]-I[ya*(w+1)+xb]-I[yb*(w+1)+xa]+I[ya*(w+1)+xa])/((xb-xa)*(yb-ya));
+      if(m>minBg&&g[y*w+x]<m*0.8-2)ink[y*w+x]=1;
+    }
+  }
+  const L1=lab8(ink,w,h),hs=[];
+  for(let k=1;k<=L1.n;k++){const bh=L1.by1[k]-L1.by0[k]+1;if(L1.area[k]>=20&&bh>=6&&bh<=60)hs.push(bh)}
+  if(hs.length<30)return null;
+  hs.sort((a,b)=>a-b);const hm=hs[hs.length>>1],G=Math.max(4,Math.round(hm));
+  /* 가로로 이어 붙여서 글줄 덩어리로 만들기 */
+  const rl=new Uint8Array(ink);
+  for(let y=0;y<h;y++){let last=-1;for(let x=0;x<w;x++){if(!ink[y*w+x])continue;if(last>=0&&x-last-1>=1&&x-last-1<G)for(let q=last+1;q<x;q++)rl[y*w+q]=1;last=x}}
+  const L2=lab8(rl,w,h),ok=new Uint8Array(L2.n+1),cols=[],inkN=new Uint32Array(L2.n+1),isSh=new Uint8Array(L2.n+1),shorts=[];
+  for(let q=0;q<w*h;q++)if(ink[q]&&L2.lab[q])inkN[L2.lab[q]]++;
+  for(let k=1;k<=L2.n;k++){
+    const bw=L2.bx1[k]-L2.bx0[k]+1;if(bw<5*hm){if(bw<1.5*hm)continue;isSh[k]=1}
+    const th=L2.area[k]/bw;if(th>1.9*hm||th<.6*hm)continue;
+    if(inkN[k]/L2.area[k]>.8)continue;   /* 꽉 찬 띠(종이 가장자리·그림자)는 글줄이 아니다 */
+    ok[k]=1;cols[k]=new Array(bw);
+  }
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=L2.lab[y*w+x];if(k&&ok[k]){const a=cols[k],i=x-L2.bx0[k];(a[i]||(a[i]=[])).push(y)}}
+  const lines=[];
+  for(let k=1;k<=L2.n;k++){
+    if(!ok[k])continue;const pts=[];
+    for(let i=0;i<cols[k].length;i+=3){const a=cols[k][i];if(a){a.sort((p,q)=>p-q);pts.push([L2.bx0[k]+i,a[a.length>>1]])}}
+    if(isSh[k]){if(pts.length>=5)shorts.push(pts);continue}
+    /* 줄이 옆 줄과 붙어 y가 계단처럼 튀는 곳에서는 끊어서 각각 글줄로 쓴다 */
+    let run=[];const flush=()=>{if(run.length>=10)lines.push(run);run=[]};
+    for(const q of pts){if(run.length&&Math.abs(q[1]-run[run.length-1][1])>.6*hm)flush();run.push(q)}
+    flush();
+  }
+  {const tl=trackLines(ink,w,h,hm);if(tl.length>=8){lines.length=0;for(const t of tl)lines.push(t)}}
+  if(lines.length<8)return null;
+  const tv=(xn,tm)=>tm.length>2?Math.pow(Math.max(0,xn-tm[2]),tm[0]):Math.pow(xn,tm[0]);
+  const fitTerms=TERMS=>{
+  const NT=TERMS.length;
+  const basis=(x,y)=>{const xn=x/w-.5,t=y/h-.5,o=new Array(NT);for(let i=0;i<NT;i++)o[i]=tv(xn,TERMS[i])*Math.pow(t,TERMS[i][1]);return o};
+  const data=lines.map(pts=>{const B=pts.map(p=>basis(p[0],p[1])),dy=pts.map(p=>p[1]/h);
+    const mb=new Array(NT).fill(0);let md=0;B.forEach((b,j)=>{for(let i=0;i<NT;i++)mb[i]+=b[i];md+=dy[j]});
+    for(let i=0;i<NT;i++)mb[i]/=B.length;md/=B.length;
+    return{B,dy,mb,md,n:B.length}});
+  let use=data.map((_,i)=>i),a=new Array(NT).fill(0),res=[];
+  for(let it=0;it<5;it++){
+    const A=Array.from({length:NT},()=>new Array(NT).fill(0)),bv=new Array(NT).fill(0);let N=0;
+    for(const i of use){const D=data[i];
+      for(let j=0;j<D.n;j++){
+        const r=new Array(NT);for(let t=0;t<NT;t++)r[t]=D.B[j][t]-D.mb[t];
+        const y=-(D.dy[j]-D.md);
+        for(let s=0;s<NT;s++){bv[s]+=r[s]*y;for(let t=s;t<NT;t++)A[s][t]+=r[s]*r[t]}
+        N++;
+      }}
+    for(let s=0;s<NT;s++){for(let t=0;t<s;t++)A[s][t]=A[t][s];A[s][s]+=1e-6*N}
+    a=solveSym(A,bv,NT);
+    res=data.map(D=>{let m=0;const v=D.B.map((b,j)=>{let s=D.dy[j];for(let t=0;t<NT;t++)s+=a[t]*b[t];m+=s;return s});m/=v.length;
+      let q=0;v.forEach(s=>q+=(s-m)*(s-m));return Math.sqrt(q/v.length)*h});
+    const so=[...res].sort((p,q)=>p-q),med=so[so.length>>1],dev=so.map(r=>Math.abs(r-med)).sort((p,q)=>p-q),mad=dev[dev.length>>1]+1e-6;
+    use=[];res.forEach((r,i)=>{if(r<med+3*1.4826*mad+.8)use.push(i)});
+    if(use.length<6)return null;
+  }
+  let sc=0;res.forEach(r=>{const e=Math.min(r,2.5);sc+=e*e});
+  return{a,use,data,TERMS,NT,score:sc/res.length};
+  };
+  /* 책등(두 면이 만나는 곳)에서 꺾이는 휨까지 따라가도록, 꺾임 위치를 바꿔 가며 가장 잘 맞는 것을 고른다 */
+  let best=fitTerms(CV_TERMS);
+  if(!best)return null;
+  for(let sp=-.3;sp<=.401;sp+=.05){
+    const T=CV_TERMS.slice();for(let pp=1;pp<=3;pp++)for(let q=0;q<=CV_Q;q++)T.push([pp,q,sp]);
+    const f=fitTerms(T);if(f&&f.score<best.score*.85&&f.score<(best.hinge?best.score:1e9)){best=f;best.sp=sp;best.hinge=true}
+  }
+  const{a,use,data,TERMS,NT}=best;
+  const basis0=(x,y)=>{const xn=x/w-.5,t=y/h-.5,o=new Array(NT);for(let i=0;i<NT;i++)o[i]=tv(xn,TERMS[i])*Math.pow(t,TERMS[i][1]);return o};
+  /* 전체 곡선으로 못 따라간 국소 휨(책등 쪽 등)을 글줄별로 재서 촘촘한 보정 격자로 만든다 */
+  const GX=96,GY=72,cells=Array.from({length:GX},()=>new Map()),lim=.8*hm/h;
+  for(let i=0;i<lines.length;i++){
+    const D=data[i],pts=lines[i],v=D.dy.map((d,j)=>{let q=d;for(let t=0;t<NT;t++)q+=a[t]*D.B[j][t];return q});
+    const so=[...v].sort((p,q)=>p-q),r=so[so.length>>1];
+    for(let j=0;j<D.n;j++){
+      const e=v[j]-r;if(Math.abs(e)>lim)continue;
+      const gx=Math.floor(pts[j][0]/w*GX);if(gx<0||gx>=GX)continue;
+      let o=cells[gx].get(i);if(!o){o={sy:0,se:0,n:0};cells[gx].set(i,o)}
+      o.sy+=pts[j][1]/h;o.se+=e;o.n++;
+    }
+  }
+  /* 줄 끝의 짧은 덩어리(마지막 몇 단어)는 앞 글줄에 이어 붙여 같은 기준 행으로 잰다 */
+  {
+    const ext=[];
+    for(let i=0;i<lines.length;i++){
+      const D=data[i],pts=lines[i],v=D.dy.map((d,j)=>{let q=d;for(let t=0;t<NT;t++)q+=a[t]*D.B[j][t];return q});
+      const so=[...v].sort((p,q)=>p-q),r=so[so.length>>1],e=Math.min(5,D.n);let vl=0;for(let j=D.n-e;j<D.n;j++)vl+=v[j];
+      ext.push({i,r,xb:pts[D.n-1][0],vl:vl/e});
+    }
+    const sp=shorts.map(pts=>{const B=pts.map(q=>basis0(q[0],q[1]));return{pts,v:pts.map((q,j)=>{let z=q[1]/h;for(let t=0;t<NT;t++)z+=a[t]*B[j][t];return z})}}).sort((p,q)=>p.pts[0][0]-q.pts[0][0]);
+    for(const S of sp){
+      const x0=S.pts[0][0];let bi=-1,bd=1e9;
+      for(let k=0;k<ext.length;k++){const E=ext[k];if(x0<E.xb-2||x0>E.xb+4*hm)continue;const d=Math.abs(S.v[0]-E.vl);if(d<bd){bd=d;bi=k}}
+      if(bi<0||bd>.6*hm/h)continue;
+      const E=ext[bi];
+      for(let j=0;j<S.pts.length;j++){
+        const e=S.v[j]-E.r;if(Math.abs(e)>1.3*hm/h)continue;
+        const gx=Math.floor(S.pts[j][0]/w*GX);if(gx<0||gx>=GX)continue;
+        let o=cells[gx].get(E.i);if(!o){o={sy:0,se:0,n:0};cells[gx].set(E.i,o)}
+        o.sy+=S.pts[j][1]/h;o.se+=e;o.n++;
+      }
+      E.xb=S.pts[S.pts.length-1][0];E.vl=S.v[S.v.length-1];
+    }
+  }
+  let dl=new Float32Array(GX*GY);
+  for(let gx=0;gx<GX;gx++){
+    const ps=[...cells[gx].values()].map(o=>[o.sy/o.n,o.se/o.n]).sort((p,q)=>p[0]-q[0]);
+    if(ps.length<3)continue;
+    for(let gy=0;gy<GY;gy++){
+      const y=(gy+.5)/GY;let val;
+      if(y<=ps[0][0])val=ps[0][1];else if(y>=ps[ps.length-1][0])val=ps[ps.length-1][1];
+      else{let k=0;while(ps[k+1][0]<y)k++;const t=(y-ps[k][0])/Math.max(1e-9,ps[k+1][0]-ps[k][0]);val=ps[k][1]*(1-t)+ps[k+1][1]*t}
+      dl[gy*GX+gx]=val;
+    }
+  }
+  for(let rep=0;rep<2;rep++){
+    const t1=new Float32Array(GX*GY);
+    for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){let q=0,n=0;for(let k=-2;k<=2;k++){const xx=gx+k;if(xx<0||xx>=GX)continue;q+=dl[gy*GX+xx];n++}t1[gy*GX+gx]=q/n}
+    for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){let q=0,n=0;for(let k=-1;k<=1;k++){const yy=gy+k;if(yy<0||yy>=GY)continue;q+=t1[yy*GX+gx];n++}dl[gy*GX+gx]=q/n}
+  }
+  /* 펴진 뒤의 글줄 범위(= 출력 영역) */
+  const rows=[];let xmin=1e9,xmax=-1e9;
+  for(const i of use){const D=data[i],pts=lines[i];let m=0;
+    for(let j=0;j<D.n;j++){let s=D.dy[j];for(let t=0;t<NT;t++)s+=a[t]*D.B[j][t];m+=s;if(pts[j][0]<xmin)xmin=pts[j][0];if(pts[j][0]>xmax)xmax=pts[j][0]}
+    rows.push(m/D.n)}
+  rows.sort((p,q)=>p-q);
+  const y0=rows[0],y1=rows[rows.length-1],mx=hm*.9/w,myT=hm*1.0/h,myB=hm*.8/h;
+  const X0=Math.max(0,xmin/w-mx),X1=Math.min(1,xmax/w+mx),hsc=hScale(L1,w,X0,X1);
+  return{a,terms:TERMS,dl:{GX,GY,d:dl},hs:hsc,x0:X0,x1:X1,y0:y0-myT,y1:y1+myB,n:use.length};
+}
+/* 펴진 결과에서 글자 가로 간격(자간 주기)을 위치별로 재서, 책등·바깥쪽으로 눌린 부분을 가로로 늘린다 */
+function hStretch(cv){
+  const H=cv.height,W=cv.width,s=Math.min(1,1800/H),h=Math.max(50,Math.round(H*s)),w=Math.max(50,Math.round(W*s));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const cx=c.getContext('2d',{willReadFrequently:true});
+  cx.drawImage(cv,0,0,w,h);const d=cx.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0,j=0;j<w*h;i+=4,j++)g[j]=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  const R=Math.max(7,Math.round(h/44)),I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+  const ink=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const ya=Math.max(0,y-R),yb=Math.min(h,y+R+1);
+    for(let x=0;x<w;x++){const xa=Math.max(0,x-R),xb=Math.min(w,x+R+1);
+      const m=(I[yb*(w+1)+xb]-I[ya*(w+1)+xb]-I[yb*(w+1)+xa]+I[ya*(w+1)+xa])/((xb-xa)*(yb-ya));
+      if(m>80&&g[y*w+x]<m*.8-2)ink[y*w+x]=1}}
+  const WIN=Math.round(h*.067),ST=Math.round(h*.022),lo=Math.max(4,Math.round(h*.0078)),hi=Math.round(h*.025),xs=[],ps=[],fr=[];
+  if(w<WIN+ST)return cv;
+  for(let x0=0;x0+WIN<=w;x0+=ST){
+    const ac=new Float64Array(hi+2);
+    for(let l=0;l<=hi+1;l++){let sum=0;for(let y=0;y<h;y++){const r=y*w+x0;for(let x=0;x<WIN-l;x++)sum+=ink[r+x]&ink[r+x+l]}ac[l]=sum}
+    xs.push(x0+WIN/2);fr.push(ac[0]/(WIN*h));if(ac[0]<WIN*h*.01){ps.push(0);continue}
+    let k=lo;for(let l=lo;l<=hi;l++)if(ac[l]>ac[k])k=l;
+    if(k<=lo||k>=hi||ac[k]/ac[0]<.12){ps.push(0);continue}
+    const a=ac[k-1],b=ac[k],cc=ac[k+1];ps.push(k+(a-cc)/(2*(a-2*b+cc)+1e-9));
+  }
+  const good=ps.filter(v=>v>0);if(good.length<Math.max(4,ps.length*.5))return cv;
+  const sorted=good.slice().sort((a,b)=>a-b),med=sorted[sorted.length>>1],ref=sorted[Math.floor(sorted.length*.9)];
+  const n=ps.length,rr=ps.map(v=>v>0?Math.min(1,v/ref):0),bl=fr.map(v=>v<.012);
+  const trusted=i=>ps[i]>0&&rr[i]>=.8&&ps[i]<=med*1.4;
+  const f=new Array(n).fill(0);
+  for(let i=0;i<n;i++){if(trusted(i))f[i]=Math.max(1,ref/ps[i]);else if(bl[i])f[i]=1}
+  /* 책등·가장자리로 갈수록 종이가 휘어 글자가 뭉치는 구간은 원통 모양을 가정해 안쪽 추세를 바깥으로 이어 늘린다 */
+  const sOf=i=>Math.sqrt(Math.max(0,1-Math.min(.999,rr[i])*Math.min(.999,rr[i])));
+  const lsq=idx=>{const m=idx.length;let sx=0,sy=0,sxx=0,sxy=0;for(const i of idx){const x=xs[i],y=sOf(i);sx+=x;sy+=y;sxx+=x*x;sxy+=x*y}const d=m*sxx-sx*sx;if(Math.abs(d)<1e-9)return null;const k=(m*sxy-sx*sy)/d;return{k,c:(sy-k*sx)/m}};
+  const cd=new Uint32Array(w);for(let y=0;y<h;y++){const r=y*w;for(let x=0;x<w;x++)cd[x]+=ink[r+x]}
+  const DMAX=Math.round(.075*h),cthr=.06*h,gapMax=Math.round(.02*h);
+  const inkEnd=(x0,dir)=>{let last=x0,gap=0;for(let x=x0;x>=0&&x<w;x+=dir){if(cd[x]>=cthr){last=x;gap=0}else if(++gap>gapMax)break}return last};
+  /* 가장자리(글이 끝나는 곳)에서는 글자 폭이 0.3배 안팎까지 줄어든다고 보고, 안쪽 추세에서 그 값까지 이어 늘린다 */
+  const ext=(j,L,xa,xe)=>{
+    const sa=Math.min(.95,Math.max(0,L.k*xa+L.c)),se=.975,x=xs[j];
+    let sl=xe===xa?se:sa+(se-sa)*Math.pow(Math.max(0,Math.min(1,(x-xa)/(xe-xa))),.6);
+    const sv=Math.max(sl,Math.min(.954,L.k*x+L.c)),q=Math.sqrt(Math.max(.09,1-sv*sv));return Math.min(3,1/Math.max(.33,q))};
+  const zones=[];
+  for(let i=0;i<n;){
+    if(!trusted(i)){i++;continue}
+    let a2=i;while(a2<n&&trusted(a2))a2++;const e0=i,e1=a2-1;i=a2;
+    if(e1-e0>=2){
+      const xa=xs[e1],xe=Math.min(xa+DMAX,inkEnd(Math.round(xa),1));if(xe>xa)zones.push([xa-ST,xe+ST]);
+      const xb=xs[e0],xf=Math.max(xb-DMAX,inkEnd(Math.round(xb),-1));if(xf<xb)zones.push([xf-ST,xb+ST]);
+    }
+  }
+  for(let i=0;i<n;i++)if(!f[i]){let l=i-1,r=i+1;while(l>=0&&!f[l])l--;while(r<n&&!f[r])r++;
+    f[i]=l>=0&&r<n?(f[l]*(r-i)+f[r]*(i-l))/(r-l):(l>=0?f[l]:(r<n?f[r]:1))}
+  let fs=f;
+  fs=f.map((v,i)=>(f[Math.max(0,i-1)]+v*2+f[Math.min(f.length-1,i+1)])/4);
+  /* 가장자리 구간은 글자 하나하나의 가로/세로 비율을 촘촘히 재서(글자가 실제로 얼마나 눌렸는지) 그만큼 늘린다 */
+  const FB=Math.max(6,Math.round(h*.011)),nb=Math.ceil(w/FB),L3=lab8(ink,w,h),hh=[];
+  for(let k=1;k<=L3.n;k++){const bh=L3.by1[k]-L3.by0[k]+1;if(L3.area[k]>=15&&bh>=5&&bh<=70)hh.push(bh)}
+  hh.sort((p,q)=>p-q);const hmed=hh.length?hh[hh.length>>1]:0,rat=Array.from({length:nb},()=>[]);
+  if(hmed)for(let k=1;k<=L3.n;k++){const bh=L3.by1[k]-L3.by0[k]+1,bw=L3.bx1[k]-L3.bx0[k]+1;
+    if(L3.area[k]<15||bh<.5*hmed||bh>1.7*hmed||bw<2)continue;
+    const bi=Math.min(nb-1,Math.floor((L3.bx0[k]+L3.bx1[k])/2/FB));rat[bi].push(bw/bh)}
+  const rb=rat.map(a=>{if(a.length<5)return 0;a.sort((p,q)=>p-q);return a[a.length>>1]}),rbn=rb.filter(v=>v>0).sort((p,q)=>p-q),refr=rbn.length?rbn[Math.floor(rbn.length*.75)]:0;
+  const fc=sx=>{if(sx<=xs[0])return fs[0];if(sx>=xs[n-1])return fs[n-1];let i=0;while(xs[i+1]<sx)i++;const t=(sx-xs[i])/(xs[i+1]-xs[i]);return fs[i]*(1-t)+fs[i+1]*t};
+  let F=new Float64Array(nb);
+  for(let k=0;k<nb;k++){const xc=(k+.5)*FB;F[k]=fc(xc);
+    if(refr&&rb[k]>0&&zones.some(z=>xc>=z[0]&&xc<=z[1])){const rr2=Math.min(1,rb[k]/refr);if(rr2<.92)F[k]=Math.max(F[k],Math.min(3,1/Math.max(.33,rr2)))}}
+  F=F.map((v,i)=>(F[Math.max(0,i-1)]+v*2+F[Math.min(nb-1,i+1)])/4);
+  const fa=x=>{const u=x*s/FB-.5,i0=Math.max(0,Math.min(nb-1,Math.floor(u))),i1=Math.min(nb-1,i0+1),t=Math.max(0,Math.min(1,u-i0));return F[i0]*(1-t)+F[i1]*t};
+  const cum=new Float64Array(W+1);for(let x=0;x<W;x++)cum[x+1]=cum[x]+fa(x+.5);
+  let NW=Math.round(cum[W]);if(NW<W*1.01)return cv;
+  if(NW>W*1.3){const sc2=(W*1.3-W)/(NW-W);for(let x=0;x<=W;x++)cum[x]=x+(cum[x]-x)*sc2;NW=Math.round(cum[W])}
+  const sc=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;
+  const out=document.createElement('canvas');out.width=NW;out.height=H;const ox=out.getContext('2d'),oi=ox.createImageData(NW,H),od=oi.data;
+  const sx=new Int32Array(NW),fx=new Float32Array(NW);let k=0;
+  for(let i=0;i<NW;i++){const v=(i+.5)*cum[W]/NW;while(k<W-1&&cum[k+1]<v)k++;const t=(v-cum[k])/Math.max(1e-9,cum[k+1]-cum[k]);const p=k+t-.5;sx[i]=Math.max(0,Math.min(W-2,Math.floor(p)));fx[i]=Math.max(0,Math.min(1,p-sx[i]))}
+  for(let y=0;y<H;y++){const r=y*W*4,o=y*NW*4;
+    for(let i=0;i<NW;i++){const p=r+sx[i]*4,t=fx[i],q=o+i*4;
+      od[q]=sc[p]*(1-t)+sc[p+4]*t;od[q+1]=sc[p+1]*(1-t)+sc[p+5]*t;od[q+2]=sc[p+2]*(1-t)+sc[p+6]*t;od[q+3]=255}}
+  ox.putImageData(oi,0,0);return out;
+}
+function curveWarp(src,m,maxSide){
+  const W0=src.width,H0=src.height;
+  /* 책등 쪽 가로 눌림 보정: 글줄이 휜 정도(기울기)로 호 길이를 구해 가로를 펴 준다 */
+  const NS=600,cum=new Float64Array(NS+1),dx=(m.x1-m.x0)/NS,hs=null;
+  for(let i=0;i<NS;i++){
+    let f=1;if(hs){const u=(i+.5)/NS*hs.length-.5,i0=Math.max(0,Math.min(hs.length-1,Math.floor(u))),i1=Math.min(hs.length-1,i0+1),fr=Math.max(0,Math.min(1,u-i0));f=hs[i0]*(1-fr)+hs[i1]*fr}
+    cum[i+1]=cum[i]+f*dx;
+  }
+  const S=cum[NS];
+  let OW=Math.round(S*W0),OH=Math.round((m.y1-m.y0)*H0);
+  const k=Math.min(1,maxSide/Math.max(OW,OH));OW=Math.max(1,Math.round(OW*k));OH=Math.max(1,Math.round(OH*k));
+  const sd=src.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W0,H0).data;
+  const out=document.createElement('canvas');out.width=OW;out.height=OH;
+  const ox=out.getContext('2d'),oi=ox.createImageData(OW,OH),od=oi.data;
+  const C0=new Float64Array(OW),C1=new Float64Array(OW),C2=new Float64Array(OW),SX=new Float64Array(OW),DL=m.dl,GI=new Int32Array(OW),GF=new Float32Array(OW);
+  for(let i=0;i<OW;i++){
+    const sv=(i+.5)/OW*S;let lo=0,hi=NS;while(hi-lo>1){const md=(lo+hi)>>1;if(cum[md]<=sv)lo=md;else hi=md}
+    const xs=m.x0+(lo+(sv-cum[lo])/Math.max(1e-9,cum[lo+1]-cum[lo]))*dx,xn=xs-.5;SX[i]=xs*W0-.5;
+    const C=[0,0,0],TM=m.terms||CV_TERMS;for(let t=0;t<TM.length;t++)C[TM[t][1]]+=m.a[t]*(TM[t].length>2?Math.pow(Math.max(0,xn-TM[t][2]),TM[t][0]):Math.pow(xn,TM[t][0]));
+    C0[i]=C[0];C1[i]=C[1];C2[i]=C[2];
+    if(DL){const gxf=Math.max(0,Math.min(DL.GX-1.001,xs*DL.GX-.5));GI[i]=gxf|0;GF[i]=gxf-(gxf|0)}
+  }
+  for(let j=0;j<OH;j++){
+    const Yn=m.y0+(j+.5)/OH*(m.y1-m.y0);
+    for(let i=0;i<OW;i++){
+      const bq=1+C1[i],c2=C2[i];let Yt=Yn,t=0;
+      for(let it=0;it<(DL?3:1);it++){
+        const cq=C0[i]-(Yt-.5);
+        t=Math.abs(c2)<1e-9?-cq/bq:(-bq+Math.sqrt(Math.max(bq*bq-4*c2*cq,0)))/(2*c2);
+        if(DL){const gy=Math.max(0,Math.min(DL.GY-1.001,(t+.5)*DL.GY-.5)),g0=gy|0,fy=gy-g0,r0=g0*DL.GX,r1=r0+DL.GX,xa=GI[i],fx2=GF[i];
+          const d0=DL.d[r0+xa]*(1-fx2)+DL.d[r0+xa+1]*fx2,d1=DL.d[r1+xa]*(1-fx2)+DL.d[r1+xa+1]*fx2;Yt=Yn+d0*(1-fy)+d1*fy}
+      }
+      const sy=(t+.5)*H0-.5,sx=SX[i],o=(j*OW+i)*4;
+      if(sx<0||sy<0||sx>W0-1||sy>H0-1){od[o]=od[o+1]=od[o+2]=255;od[o+3]=255;continue}
+      const x0=sx|0,y0=sy|0,fx=sx-x0,fy=sy-y0,p=(y0*W0+x0)*4,q=p+W0*4;
+      const w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
+      od[o]=sd[p]*w00+sd[p+4]*w10+sd[q]*w01+sd[q+4]*w11;
+      od[o+1]=sd[p+1]*w00+sd[p+5]*w10+sd[q+1]*w01+sd[q+5]*w11;
+      od[o+2]=sd[p+2]*w00+sd[p+6]*w10+sd[q+2]*w01+sd[q+6]*w11;
+      od[o+3]=255;
+    }
+  }
+  ox.putImageData(oi,0,0);return hStretch(out);
+}
+
 function getWork(it){
-  const key=(SC.crop?1:0)+(SC.skew?2:0)+(SC.a4?4:0);
+  const key=(SC.crop?1:0)+(SC.skew?2:0)+(SC.a4?4:0)+(SC.curve?8:0);
   if(it.flat&&it.flatKey===key)return it.flat;
-  let w=it.src;
-  if(SC.crop){if(it.corners)w=warpQuad(it.src,it.corners,Math.max(it.src.width,it.src.height));else if(it.box)w=cropBox(it.src,SC.a4?fitBoxAspect(it.box,it.src.width,it.src.height):it.box)}
-  if(SC.skew)w=deskew(w);
+  let w=it.src,curved=false;
+  if(SC.curve){
+    const base=(SC.crop&&it.corners)?warpQuad(it.src,it.corners,Math.max(it.src.width,it.src.height)):it.src;
+    if(!it.curve)it.curve=curveFit(base)||{fail:true};
+    if(!it.curve.fail){w=curveWarp(base,it.curve,Math.max(base.width,base.height));curved=true;it.curveFail=false}
+    else it.curveFail=true;
+  }
+  if(!curved){
+    if(SC.crop){if(it.corners)w=warpQuad(it.src,it.corners,Math.max(it.src.width,it.src.height));else if(it.box)w=cropBox(it.src,SC.a4?fitBoxAspect(it.box,it.src.width,it.src.height):it.box)}
+    if(SC.skew)w=deskew(w);
+  }
   it.flat=w;it.flatKey=key;return w;
 }
 const pageAr=w=>(w.width/w.height>1.1)?1.4142:1/1.4142;
@@ -1080,9 +1434,10 @@ function scRender(){
   const c=$('scCv');c.width=out.width;c.height=out.height;c.style.width=cw+'px';c.style.height=ch+'px';
   c.getContext('2d').drawImage(out,0,0);
   $('scInfo').textContent=(SC.cur+1)+' / '+SC.items.length+'장';
+  if(SC.curve&&it.curveFail&&!it.curveMsg){it.curveMsg=1;toast('글줄을 충분히 찾지 못해 곡선 보정을 건너뛰었어요. 글자가 많은 문서에서 써보세요.')}
 }
 let rq=0,tq=0;
-function scLater(){cancelAnimationFrame(rq);rq=requestAnimationFrame(scRender);clearTimeout(tq);tq=setTimeout(scThumbs,180)}
+function scLater(){scSave();cancelAnimationFrame(rq);rq=requestAnimationFrame(scRender);clearTimeout(tq);tq=setTimeout(scThumbs,180)}
 function scStrip(){
   const box=$('strip');box.innerHTML='';
   SC.items.forEach((it,i)=>{
@@ -1162,8 +1517,8 @@ function crRender(){
 })();
 $('scCropBtn').onclick=crOpen;
 $('crOk').onclick=()=>{
-  const it=SC.items[SC.cur];it.corners=orderQuad(CR.pts);it.flat=null;pendMeta(it);
-  if(!SC.crop){SC.crop=true;$('cCrop').classList.add('on')}
+  const it=SC.items[SC.cur];it.corners=orderQuad(CR.pts);it.flat=null;it.curve=null;pendMeta(it);
+  if(!SC.crop){SC.crop=true;$('cCrop').classList.add('on');scSave()}
   crClose();
 };
 $('crAuto').onclick=()=>{
@@ -1173,6 +1528,11 @@ $('crAuto').onclick=()=>{
 };
 $('cCrop').onclick=()=>{SC.crop=!SC.crop;$('cCrop').classList.toggle('on',SC.crop);scLater()};
 $('cSkew').onclick=()=>{SC.skew=!SC.skew;$('cSkew').classList.toggle('on',SC.skew);scLater()};
+$('cCurve').onclick=()=>{
+  SC.curve=!SC.curve;$('cCurve').classList.toggle('on',SC.curve);
+  if(SC.curve)toast('책·휜 종이를 펴줘요. 펼친 책은 ‘모서리’로 스캔할 한쪽 면만 맞춰주세요.');
+  scLater();
+};
 $('cA4').onclick=()=>{SC.a4=!SC.a4;$('cA4').classList.toggle('on',SC.a4);scLater()};
 function pickScan(cam){const f=$(cam?'scCam':'scFile');f.value='';f.click()}
 $('scAdd2').onclick=()=>pickScan(false);
@@ -1184,6 +1544,18 @@ $('mBw').onclick=()=>setMode('bw');$('mCol').onclick=()=>setMode('col');
 $('scW').oninput=e=>{SC.w=+e.target.value;scLater()};
 $('scB').oninput=e=>{SC.b=+e.target.value;scLater()};
 $('scS').oninput=e=>{SC.sharp=+e.target.value;scLater()};
+/* 마지막에 쓴 스캔 설정을 기억한다 (앱을 껐다 켜도 유지) */
+function scSave(){try{localStorage.setItem('pic-scan-opts',JSON.stringify({crop:SC.crop,skew:SC.skew,a4:SC.a4,curve:SC.curve,mode:SC.mode,w:SC.w,b:SC.b,sharp:SC.sharp}))}catch(e){}}
+(function(){
+  try{const o=JSON.parse(localStorage.getItem('pic-scan-opts')||'null');
+    if(o){for(const k of['crop','skew','a4','curve'])if(typeof o[k]==='boolean')SC[k]=o[k];
+      if(o.mode==='bw'||o.mode==='col')SC.mode=o.mode;
+      for(const k of['w','b','sharp'])if(typeof o[k]==='number'&&o[k]>=0&&o[k]<=100)SC[k]=o[k]}
+  }catch(e){}
+  $('cCrop').classList.toggle('on',SC.crop);$('cSkew').classList.toggle('on',SC.skew);$('cA4').classList.toggle('on',SC.a4);$('cCurve').classList.toggle('on',SC.curve);
+  $('mBw').classList.toggle('on',SC.mode==='bw');$('mCol').classList.toggle('on',SC.mode==='col');
+  $('scW').value=SC.w;$('scB').value=SC.b;$('scS').value=SC.sharp;
+})();
 const og=$('scOrig');
 const oShow=v=>{SC.orig=v;scRender()};
 og.addEventListener('pointerdown',e=>{e.preventDefault();oShow(true)});
@@ -1194,7 +1566,7 @@ function rot90(s){
 }
 $('scRot').onclick=()=>{
   const it=SC.items[SC.cur];if(!it)return;
-  it.src=rot90(it.src);it.rot=((it.rot||0)+1)%4;Object.assign(it,analyze(it.src));it.flat=null;pendMeta(it);scStrip();scRender();
+  it.src=rot90(it.src);it.rot=((it.rot||0)+1)%4;Object.assign(it,analyze(it.src));it.flat=null;it.curve=null;pendMeta(it);scStrip();scRender();
 };
 $('scDel').onclick=()=>{
   if(!SC.items.length)return;pendDel(SC.items[SC.cur]);SC.items.splice(SC.cur,1);SC.cur=Math.max(0,Math.min(SC.cur,SC.items.length-1));
@@ -1210,7 +1582,7 @@ async function renderHi(it){
       if(hi){
         let src=hi;for(let r=0;r<(it.rot||0);r++)src=rot90(src);
         const k=src.width/it.src.width,sp=q=>q&&{x:q.x*k,y:q.y*k};
-        cur={src,corners:it.corners&&it.corners.map(sp),box:it.box&&{x:it.box.x*k,y:it.box.y*k,w:it.box.w*k,h:it.box.h*k}};
+        cur={src,curve:it.curve,corners:it.corners&&it.corners.map(sp),box:it.box&&{x:it.box.x*k,y:it.box.y*k,w:it.box.w*k,h:it.box.h*k}};
       }
     }
     return renderScan(cur,3508,true);
