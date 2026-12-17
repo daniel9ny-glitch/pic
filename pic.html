@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사진 콜라주</title>
+<title>사진 스튜디오</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b6df0">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="사진 스튜디오">
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#76767b;--line:#e4e2dd;--acc:#3b6df0;--accink:#fff;--danger:#d4372c}
 @media (prefers-color-scheme:dark){:root{--bg:#161618;--card:#222226;--ink:#f2f2f4;--mute:#9b9ba3;--line:#35353b;--acc:#6b93ff;--accink:#0b1020;--danger:#ff7a6e}}
@@ -1101,6 +1108,11 @@ new ResizeObserver(()=>{if(!$('tab-collage').hidden)fit();else if(!$('tab-scan')
   updCount();
 })();
 })();
+</script>
+<script>
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}});
+}
 </script>
 </body>
 </html>
