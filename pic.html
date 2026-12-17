@@ -121,6 +121,41 @@ input[type=color]{width:30px;height:30px;border:none;padding:0;background:none;b
 body.sel .app{padding-top:calc(66px + var(--st))}
 body.sel h1,body.sel .ghead{display:none}
 body.sel .nav{display:none}
+body.cam .nav{display:none}
+body.cam{overflow:hidden}
+body.cam .toast{bottom:calc(200px + var(--sb))}
+.seg.big{padding:4px;margin-bottom:12px}
+.seg.big button{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 0;font-size:15px;border-radius:10px}
+.seg.big button.on{background:var(--acc);color:var(--accink);box-shadow:none}
+.seg.big i{width:16px;height:16px;border-radius:50%;display:block;border:1.5px solid rgba(127,127,127,.5)}
+.seg.big .sc{background:conic-gradient(#ef4444,#f59e0b,#84cc16,#06b6d4,#6366f1,#d946ef,#ef4444)}
+.seg.big .sb{background:linear-gradient(90deg,#111 50%,#fff 50%)}
+/* 카메라 */
+.cam{position:fixed;inset:0;z-index:7;background:#000;color:#fff;-webkit-user-select:none;user-select:none}
+.camTop{position:absolute;top:0;left:0;right:0;height:calc(56px + var(--st));padding:var(--st) 8px 0;display:flex;align-items:center;gap:4px}
+.camTop .ttl{flex:1;text-align:center;font-weight:700;font-size:15px}
+.camTop .ib{color:#fff}
+.camTop .ib.on{color:#ffd54a}
+.camV{position:absolute;left:0;right:0;top:calc(56px + var(--st));bottom:calc(180px + var(--sb));overflow:hidden;background:#111}
+.camV video{width:100%;height:100%;object-fit:cover;display:block}
+.camGuide{position:absolute;inset:16px 20px;border:2px solid rgba(255,255,255,.65);border-radius:14px;pointer-events:none}
+.camTip{position:absolute;top:26px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:5px 12px;border-radius:999px;font-size:12px;white-space:nowrap;pointer-events:none}
+.camFx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.camFx.go{animation:fx .22s ease-out}
+@keyframes fx{0%{opacity:.75}100%{opacity:0}}
+.camBot{position:absolute;left:0;right:0;bottom:0;height:calc(180px + var(--sb));padding-bottom:var(--sb);background:#000}
+.shutRow{height:108px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 26px}
+.shutRow>:first-child{justify-self:start}.shutRow>:last-child{justify-self:end}
+.shutter{appearance:none;width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;padding:0;cursor:pointer;transition:transform .1s}
+.shutter:active{transform:scale(.91)}
+.camThumb{appearance:none;width:52px;height:52px;border-radius:12px;background:#1d1d20;border:1.5px solid #555;overflow:hidden;padding:0;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.camThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.camDone{appearance:none;border:0;height:48px;border-radius:24px;background:var(--acc);color:var(--accink);font:inherit;font-weight:700;padding:0 18px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.modeRow{display:flex;justify-content:space-around;padding:2px 10px}
+.md{appearance:none;border:0;background:none;color:#9aa0a6;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;font-size:12px;font-weight:600;padding:7px 12px;min-width:92px;border-radius:14px;cursor:pointer}
+.md.on{color:#fff;background:rgba(255,255,255,.15)}
+.camMsg{position:absolute;left:24px;right:24px;top:30%;text-align:center;font-size:14px;line-height:1.6;color:#d1d5db;z-index:2}
+.camMsg .btn{margin-top:14px}
 
 /* 뷰어 */
 .vw{position:fixed;inset:0;z-index:15;background:#000;color:#fff;overflow:hidden}
@@ -165,6 +200,9 @@ body.sel .nav{display:none}
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-rot" viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></symbol>
 <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+<symbol id="i-one" viewBox="0 0 24 24"><path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM14 3v4h4M9 12h6M9 16h4"/></symbol>
+<symbol id="i-multi" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="15" rx="2"/><path d="M4 7v12a2 2 0 002 2h10"/></symbol>
 <symbol id="i-shuf" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
 </defs></svg>
 <div class="app">
@@ -175,7 +213,6 @@ body.sel .nav{display:none}
     <div class="row" style="margin-bottom:12px">
       <button class="btn" id="addBtn"><svg class="ic sm"><use href="#i-plus"/></svg>사진 추가</button>
       <button class="btn pri" id="saveBtn" disabled>저장</button>
-      <button class="btn" id="galAdd" disabled>갤러리에 담기</button>
     </div>
     <div class="stage"><canvas id="cv"></canvas></div>
     <div class="hint" id="hint">칸을 탭해 사진을 넣고, 칸 사이의 흰 손잡이를 끌면 크기를 조절할 수 있어요.</div>
@@ -210,31 +247,16 @@ body.sel .nav{display:none}
 
   <!-- ===== 스캔 ===== -->
   <section id="tab-scan" hidden>
-    <div id="scOpts">
-      <div class="seg"><button id="mBw" class="on">흑백</button><button id="mCol">컬러</button></div>
-      <div class="tgl">
-        <button class="chip on" id="cCrop"><svg class="ic sm"><use href="#i-check"/></svg>모서리 맞춤</button>
-        <button class="chip on" id="cSkew"><svg class="ic sm"><use href="#i-check"/></svg>기울기 보정</button>
-        <button class="chip on" id="cA4"><svg class="ic sm"><use href="#i-check"/></svg>A4 크기</button>
-      </div>
-    </div>
-    <div id="scEmpty" class="drop">
-      <svg class="ic big"><use href="#i-scan"/></svg>
-      <b>문서를 스캔본처럼</b>
-      <div style="margin-bottom:18px">모서리를 찾아 반듯하게 펴고,<br>흰 바탕은 하얗게 글씨는 또렷하게 바꿔요.</div>
-      <div style="display:flex;flex-direction:column;gap:8px">
-        <button class="btn pri" id="scOne" style="padding:14px"><svg class="ic sm"><use href="#i-bolt"/></svg>원터치 스캔</button>
-        <button class="btn" id="scAdd">사진 불러와서 확인하며 하기</button>
-        <button class="btn" id="scCamBtn"><svg class="ic sm"><use href="#i-cam"/></svg>촬영</button>
-      </div>
-      <div class="hint" style="margin-top:14px">원터치: 여러 장을 고르면 자동으로 보정해 갤러리에 저장해요.</div>
-    </div>
     <div id="scWork" hidden>
-      <div class="row" style="margin-bottom:10px">
-        <button class="btn sm" id="scAdd2"><svg class="ic sm"><use href="#i-plus"/></svg>사진 추가</button>
-        <button class="btn sm" id="scCamBtn2"><svg class="ic sm"><use href="#i-cam"/></svg>촬영</button>
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn sm" id="scBack"><svg class="ic sm"><use href="#i-cam"/></svg>카메라</button>
+        <button class="btn sm" id="scAdd2"><svg class="ic sm"><use href="#i-image"/></svg>불러오기</button>
         <span style="flex:1"></span>
         <span id="scInfo" style="color:var(--mute);font-size:13px"></span>
+      </div>
+      <div class="seg big" role="group" aria-label="색상 모드">
+        <button id="mCol" class="on"><i class="sc"></i>컬러</button>
+        <button id="mBw"><i class="sb"></i>흑백</button>
       </div>
       <div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
       <div class="row" id="scActs" style="justify-content:center;margin-top:12px">
@@ -257,13 +279,18 @@ body.sel .nav{display:none}
       </div>
       <div class="panel">
         <h2>스캔 보정 (모든 장에 적용)</h2>
+        <div class="tgl" style="margin-bottom:8px">
+          <button class="chip on" id="cCrop"><svg class="ic sm"><use href="#i-check"/></svg>모서리 맞춤</button>
+          <button class="chip on" id="cSkew"><svg class="ic sm"><use href="#i-check"/></svg>기울기 보정</button>
+          <button class="chip on" id="cA4"><svg class="ic sm"><use href="#i-check"/></svg>A4 크기</button>
+        </div>
         <div class="sl"><label>흰색 밝기</label><input type="range" id="scW" min="0" max="100" value="35"></div>
         <div class="sl"><label>검정 진하기</label><input type="range" id="scB" min="0" max="100" value="45"></div>
         <div class="sl"><label>선명도</label><input type="range" id="scS" min="0" max="100" value="60"></div>
         <div class="hint" style="text-align:left;margin:6px 0 0">조명 얼룩과 그림자는 자동으로 펴져요.</div>
       </div>
       <div class="row" style="margin-top:14px;flex-wrap:nowrap">
-        <button class="btn pri" id="scSave" style="flex:1;padding:14px">갤러리에 저장</button>
+        <button class="btn pri" id="scSave" style="flex:1;padding:14px">스캔보관함에 저장</button>
         <button class="btn" id="scPdf" style="flex:1;padding:14px"><svg class="ic sm"><use href="#i-pdf"/></svg>PDF</button>
       </div>
     </div>
@@ -276,8 +303,8 @@ body.sel .nav{display:none}
       <span style="flex:1"></span>
       <button class="btn sm" id="selBtn">선택</button>
     </div>
-    <div id="galNote" class="hint" style="text-align:left;margin:0 0 8px" hidden>이 환경에서는 갤러리가 저장되지 않아, 페이지를 닫으면 사라질 수 있어요.</div>
-    <div id="galEmpty" class="drop"><svg class="ic big"><use href="#i-image"/></svg><b>아직 비어 있어요</b>스캔이나 콜라주를 만들면<br>여기에 모여요.</div>
+    <div id="galNote" class="hint" style="text-align:left;margin:0 0 8px" hidden>이 환경에서는 보관함이 저장되지 않아, 페이지를 닫으면 사라질 수 있어요.</div>
+    <div id="galEmpty" class="drop"><svg class="ic big"><use href="#i-folder"/></svg><b>아직 비어 있어요</b>스캔한 문서가<br>날짜별로 여기에 모여요.</div>
     <div class="grid" id="grid"></div>
   </section>
 </div>
@@ -285,7 +312,7 @@ body.sel .nav{display:none}
 <nav class="nav" id="nav"><div class="in">
   <button id="tb-collage" class="on"><svg class="ic"><use href="#i-grid"/></svg>콜라주</button>
   <button id="tb-scan"><svg class="ic"><use href="#i-scan"/></svg>스캔</button>
-  <button id="tb-gallery"><svg class="ic"><use href="#i-image"/></svg>갤러리<span class="cnt" id="galCount"></span></button>
+  <button id="tb-gallery"><svg class="ic"><use href="#i-folder"/></svg>스캔보관함<span class="cnt" id="galCount"></span></button>
 </div></nav>
 
 <!-- 선택 모드 -->
@@ -311,6 +338,32 @@ body.sel .nav{display:none}
   </div>
 </div>
 
+<!-- 스캔 카메라 -->
+<div class="cam" id="camView" hidden>
+  <div class="camTop">
+    <button class="ib" id="camClose" aria-label="닫기"><svg class="ic"><use href="#i-close"/></svg></button>
+    <span class="ttl" id="camTtl">단일 스캔</span>
+    <button class="ib" id="camFlash" aria-label="플래시" hidden><svg class="ic"><use href="#i-bolt"/></svg></button>
+  </div>
+  <div class="camV">
+    <video id="camVid" playsinline muted autoplay></video>
+    <div class="camGuide"></div><div class="camTip" id="camTip">문서가 안에 들어오게 맞춰 찍으세요</div>
+    <div class="camFx" id="camFx"></div>
+    <div class="camMsg" id="camMsg" hidden><span id="camMsgT"></span><br><button class="btn pri" id="camNative"><svg class="ic sm"><use href="#i-cam"/></svg>카메라 앱으로 촬영</button></div>
+  </div>
+  <div class="camBot">
+    <div class="shutRow">
+      <button class="camThumb" id="camThumb" aria-label="스캔보관함"><svg class="ic"><use href="#i-folder"/></svg></button>
+      <button class="shutter" id="camShot" aria-label="촬영"></button>
+      <button class="camDone" id="camDone" hidden>완료 <b id="camN"></b></button>
+    </div>
+    <div class="modeRow">
+      <button class="md on" id="mdOne"><svg class="ic"><use href="#i-one"/></svg>단일 스캔</button>
+      <button class="md" id="mdMulti"><svg class="ic"><use href="#i-multi"/></svg>복수 스캔</button>
+      <button class="md" id="mdImp"><svg class="ic"><use href="#i-image"/></svg>불러오기</button>
+    </div>
+  </div>
+</div>
 <div class="ov" id="ov" hidden>
   <div class="ovlist" id="ovList"></div>
   <p>이미지를 길게 눌러 저장·공유하세요.</p>
@@ -323,7 +376,6 @@ body.sel .nav{display:none}
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="scFile" accept="image/*" multiple hidden>
-<input type="file" id="scOneFile" accept="image/*" multiple hidden>
 <input type="file" id="scCam" accept="image/*" capture="environment" hidden>
 
 <script>
@@ -353,6 +405,7 @@ function showTab(t){
   if(t==='collage')fit();
   if(t==='scan')scRender();
   if(t==='gallery')galRender();
+  scView();
   window.scrollTo(0,0);
 }
 TABS.forEach(n=>$('tb-'+n).onclick=()=>showTab(n));
@@ -519,7 +572,7 @@ function syncPanel(){
     $('zoom').disabled=!sl;$('zoom').value=sl?sl.z:1;
     $('removeBtn').disabled=!sl;$('replaceBtn').textContent=sl?'사진 바꾸기':'사진 넣기';
   }
-  const any=S.slots.some(Boolean);$('saveBtn').disabled=!any;$('galAdd').disabled=!any;
+  const any=S.slots.some(Boolean);$('saveBtn').disabled=!any;
 }
 let target=null;
 function openPicker(t){target=t;const f=$('file');f.multiple=t==null;f.value='';f.click()}
@@ -621,12 +674,8 @@ $('saveBtn').onclick=async()=>{
   if(!blob){toast('이미지를 만들지 못했어요');return}
   await sendFiles([{name:'collage.png',blob}]);
 };
-$('galAdd').onclick=async()=>{
-  await addToGallery(collageCanvas(),'collage');toast('갤러리에 담았어요');
-};
-
 /* ================= 스캔 ================= */
-const SC={items:[],cur:0,mode:'bw',w:35,b:45,sharp:60,orig:false,crop:true,edit:false,a4:true,skew:true};
+const SC={view:'cam',cam:'one',items:[],cur:0,mode:'col',w:35,b:45,sharp:60,orig:false,crop:true,edit:false,a4:true,skew:true};
 const bgCache=new WeakMap();
 function maxF(a,w,h,r){
   const t=new Uint8Array(w*h),o=new Uint8Array(w*h);
@@ -1019,7 +1068,6 @@ function renderScan(it,L,final){
 }
 function scRender(){
   const it=SC.items[SC.cur];
-  $('scEmpty').hidden=SC.items.length>0;$('scWork').hidden=SC.items.length===0;
   if(!it)return;
   if(SC.edit){crRender();return}
   const work=SC.orig?it.src:getWork(it);
@@ -1058,7 +1106,7 @@ const imgFiles=fs=>[...fs].filter(f=>f.type.startsWith('image/')||!f.type);
 async function scAddFiles(files){
   files=imgFiles(files);if(!files.length)return;
   const room=20-SC.items.length;
-  if(files.length>room){toast('한 번에 20장까지 확인할 수 있어요. 더 많이 하려면 원터치 스캔을 쓰세요.');files=files.slice(0,Math.max(0,room))}
+  if(files.length>room){toast('한 번에 20장까지 불러올 수 있어요.');files=files.slice(0,Math.max(0,room))}
   if(!files.length)return;
   let bad=0,miss=0;const before=SC.items.length;
   for(let i=0;i<files.length;i++){
@@ -1072,22 +1120,8 @@ async function scAddFiles(files){
   else if(miss&&SC.crop)toast('종이 모서리를 못 찾은 '+miss+'장은 테두리만 정리했어요. 필요하면 ‘모서리’ 버튼으로 직접 맞춰보세요.');
   else $('toast').hidden=true;
   if(SC.items.length>before)SC.cur=before;
-  scStrip();scRender();
-}
-/* 원터치: 고르기만 하면 모서리 펴기 + 보정 + 갤러리 저장까지 */
-async function oneTouch(files){
-  files=imgFiles(files);if(!files.length)return;
-  let ok=0,bad=0,miss=0;
-  for(let i=0;i<files.length;i++){
-    toast('스캔 중 '+(i+1)+'/'+files.length);await sleep(30);
-    const c=(await loadCanvas(files[i],3600))||(await loadCanvas(files[i],2400));if(!c){bad++;continue}
-    const an=SC.crop?analyze(c):{corners:null,box:null};if(SC.crop&&!an.corners)miss++;
-    const it={src:c,corners:an.corners,box:an.box};
-    let out;try{out=renderScan(it,3508,true)}catch(e){out=renderScan(it,2339,true)}
-    await addToGallery(out,'scan');ok++;
-  }
-  toast(ok+'장을 스캔해서 갤러리에 저장했어요'+(miss?' (종이 모서리를 못 찾은 '+miss+'장은 테두리만 정리)':'')+(bad?' · 못 읽은 사진 '+bad+'장':''));
-  if(ok)showTab('gallery');
+  if(SC.items.length)SC.view='edit';
+  scView();scStrip();scRender();
 }
 /* 모서리 조정 */
 const CR={pts:null,k:1,drag:-1};
@@ -1138,11 +1172,9 @@ $('crAuto').onclick=()=>{
 $('cCrop').onclick=()=>{SC.crop=!SC.crop;$('cCrop').classList.toggle('on',SC.crop);scLater()};
 $('cSkew').onclick=()=>{SC.skew=!SC.skew;$('cSkew').classList.toggle('on',SC.skew);scLater()};
 $('cA4').onclick=()=>{SC.a4=!SC.a4;$('cA4').classList.toggle('on',SC.a4);scLater()};
-$('scOne').onclick=()=>{const f=$('scOneFile');f.value='';f.click()};
-$('scOneFile').onchange=e=>oneTouch(e.target.files);
 function pickScan(cam){const f=$(cam?'scCam':'scFile');f.value='';f.click()}
-['scAdd','scAdd2'].forEach(i=>$(i).onclick=()=>pickScan(false));
-['scCamBtn','scCamBtn2'].forEach(i=>$(i).onclick=()=>pickScan(true));
+$('scAdd2').onclick=()=>pickScan(false);
+$('scBack').onclick=()=>{SC.view='cam';scView()};
 $('scFile').onchange=e=>scAddFiles(e.target.files);
 $('scCam').onchange=e=>scAddFiles(e.target.files);
 function setMode(m){SC.mode=m;$('mBw').classList.toggle('on',m==='bw');$('mCol').classList.toggle('on',m==='col');scLater()}
@@ -1163,7 +1195,9 @@ $('scRot').onclick=()=>{
   it.src=rot90(it.src);it.rot=((it.rot||0)+1)%4;Object.assign(it,analyze(it.src));it.flat=null;scStrip();scRender();
 };
 $('scDel').onclick=()=>{
-  if(!SC.items.length)return;SC.items.splice(SC.cur,1);SC.cur=Math.max(0,Math.min(SC.cur,SC.items.length-1));scStrip();scRender();
+  if(!SC.items.length)return;SC.items.splice(SC.cur,1);SC.cur=Math.max(0,Math.min(SC.cur,SC.items.length-1));
+  if(!SC.items.length){SC.view='cam';scView();return}
+  scStrip();scRender();
 };
 /* 저장용: 원본 사진을 큰 해상도로 다시 읽어 A4 300dpi로 보정 */
 async function renderHi(it){
@@ -1194,8 +1228,8 @@ $('scSave').onclick=async()=>{
   if(!SC.items.length)return;
   const outs=await scBlobs();
   for(const c of outs)await addToGallery(c,'scan');
-  toast(outs.length+'장을 갤러리에 저장했어요');
-  SC.items=[];SC.cur=0;scStrip();showTab('gallery');
+  toast(outs.length+'장을 스캔보관함에 저장했어요');
+  SC.items=[];SC.cur=0;scStrip();SC.view='cam';scView();
 };
 $('scPdf').onclick=async()=>{
   if(!SC.items.length)return;
@@ -1204,7 +1238,98 @@ $('scPdf').onclick=async()=>{
   const pdf=await makePDF(items);await sendFiles([{name:'scan-'+stamp(Date.now())+'.pdf',blob:pdf}]);
 };
 
-/* ================= 갤러리 (IndexedDB) ================= */
+/* ================= 스캔 카메라 ================= */
+let camStream=null,camTrack=null,imgCap=null,camOK=false,torchOn=false,camBusy=false;
+function camUI(){
+  const multi=SC.cam==='multi';
+  $('mdOne').classList.toggle('on',!multi);$('mdMulti').classList.toggle('on',multi);
+  $('camTtl').textContent=multi?'복수 스캔':'단일 스캔';
+  const n=SC.items.length;
+  $('camDone').hidden=!n;$('camN').textContent=n?n+'장':'';
+  $('camThumb').hidden=false;
+}
+function camMsg(t){$('camMsg').hidden=!t;if(t)$('camMsgT').textContent=t}
+async function camStart(){
+  if(camStream||camBusy)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camOK=false;camMsg('이 환경에서는 카메라를 바로 켤 수 없어요.');return}
+  camBusy=true;
+  try{
+    let st;
+    try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:4096},height:{ideal:3072}},audio:false})}
+    catch(e){if(e&&e.name==='NotAllowedError')throw e;st=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
+    if($('camView').hidden){st.getTracks().forEach(t=>t.stop());camBusy=false;return}
+    camStream=st;camTrack=st.getVideoTracks()[0];
+    const v=$('camVid');v.srcObject=st;try{await v.play()}catch(e){}
+    imgCap=null;try{if(window.ImageCapture)imgCap=new ImageCapture(camTrack)}catch(e){}
+    try{
+      const caps=camTrack.getCapabilities?camTrack.getCapabilities():{};
+      if(caps.focusMode&&caps.focusMode.includes('continuous'))await camTrack.applyConstraints({advanced:[{focusMode:'continuous'}]});
+      $('camFlash').hidden=!caps.torch;
+    }catch(e){}
+    torchOn=false;$('camFlash').classList.remove('on');
+    camOK=true;camMsg('');
+  }catch(e){
+    camOK=false;camStream=null;
+    camMsg(e&&e.name==='NotAllowedError'?'카메라 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요.':'카메라를 켤 수 없어요.');
+  }
+  camBusy=false;
+}
+function camStop(){
+  if(camStream){camStream.getTracks().forEach(t=>t.stop())}
+  camStream=null;camTrack=null;imgCap=null;
+  const v=$('camVid');if(v)v.srcObject=null;
+}
+function scView(){
+  const scanTab=!$('tab-scan').hidden;
+  if(scanTab&&SC.view==='edit'&&!SC.items.length)SC.view='cam';
+  const cam=scanTab&&SC.view==='cam',edit=scanTab&&SC.view==='edit';
+  $('camView').hidden=!cam;$('scWork').hidden=!edit;
+  document.body.classList.toggle('cam',cam);
+  if(cam&&!document.hidden)camStart();else camStop();
+  camUI();
+}
+document.addEventListener('visibilitychange',scView);
+async function camAdd(blob){
+  const c=await loadCanvas(blob,2000);
+  if(!c){toast('사진을 읽지 못했어요');return false}
+  const an=analyze(c);
+  SC.items.push({src:c,corners:an.corners,box:an.box,file:blob,rot:0});
+  SC.cur=SC.items.length-1;return true;
+}
+async function camShoot(){
+  if(!camOK){pickScan(true);return}
+  if(SC.items.length>=20){toast('한 번에 20장까지 찍을 수 있어요. 완료를 눌러 저장하세요.');return}
+  if(camShoot.busy)return;camShoot.busy=true;
+  try{
+    const fx=$('camFx');fx.classList.remove('go');void fx.offsetWidth;fx.classList.add('go');
+    try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}
+    let blob=null;
+    try{if(imgCap)blob=await imgCap.takePhoto()}catch(e){blob=null}
+    if(!blob){
+      const v=$('camVid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
+      c.getContext('2d').drawImage(v,0,0);blob=await tb(c,'image/jpeg',.95);
+    }
+    if(!blob){toast('촬영하지 못했어요');return}
+    if(await camAdd(blob)){
+      if(SC.cam==='one'){SC.view='edit';scView();scStrip();scRender()}
+      else camUI();
+    }
+  }finally{camShoot.busy=false}
+}
+$('camShot').onclick=camShoot;
+$('camClose').onclick=()=>{SC.view='cam';showTab('collage')};
+$('camThumb').onclick=()=>showTab('gallery');
+$('camDone').onclick=()=>{if(!SC.items.length)return;SC.view='edit';scView();scStrip();scRender()};
+$('mdOne').onclick=()=>{SC.cam='one';camUI()};
+$('mdMulti').onclick=()=>{SC.cam='multi';camUI()};
+$('mdImp').onclick=()=>pickScan(false);
+$('camNative').onclick=()=>pickScan(true);
+$('camFlash').onclick=async()=>{
+  if(!camTrack)return;
+  try{await camTrack.applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn;$('camFlash').classList.toggle('on',torchOn)}catch(e){toast('플래시를 켤 수 없어요')}
+};
+
+/* ================= 스캔보관함 (IndexedDB) ================= */
 let GAL=[],gdb=null,seq=0;
 function idbOpen(){return new Promise(res=>{try{
   const r=indexedDB.open('photo-studio',1);
@@ -1223,7 +1348,14 @@ async function addToGallery(canvas,kind){
   const item={id:t+'-'+Math.random().toString(36).slice(2,7),t,kind,w:canvas.width,h:canvas.height,blob,thumb:th};
   GAL.unshift(item);await idbTx('readwrite',s=>s.put(item));updCount();
 }
-function updCount(){$('galCount').textContent=GAL.length?String(GAL.length):''}
+let thumbUrl=null;
+function updCount(){
+  $('galCount').textContent=GAL.length?String(GAL.length):'';
+  const last=GAL.find(i=>i.kind==='scan')||GAL[0],b=$('camThumb');
+  if(thumbUrl){URL.revokeObjectURL(thumbUrl);thumbUrl=null}
+  if(last){thumbUrl=URL.createObjectURL(last.thumb);b.innerHTML='<img alt="" src="'+thumbUrl+'">'}
+  else b.innerHTML='<svg class="ic"><use href="#i-folder"/></svg>';
+}
 const GS={sel:false,picked:new Set()};
 let urls=[],hist=false;
 const pad2=n=>String(n).padStart(2,'0');
@@ -1246,7 +1378,7 @@ function galRender(){
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const grid=$('grid');grid.innerHTML='';
   $('galEmpty').hidden=GAL.length>0;$('galNote').hidden=!!gdb;
-  $('galTitle').textContent=GAL.length?('사진 '+GAL.length+'장'):'';
+  $('galTitle').textContent=GAL.length?('총 '+GAL.length+'장'):'';
   $('selBtn').hidden=!GAL.length;
   let last='';
   GAL.forEach((it,i)=>{
